@@ -1,0 +1,16 @@
+# Xcode and macOS
+.DS_Store
+xcuserdata/
+*.xcuserstate
+DerivedData/
+.build/
+build/
+*.xcresult
+*.xcarchive
+*.ipa
+.output/
+
+node_modules/
+.env
+*.p8
+*.p12
