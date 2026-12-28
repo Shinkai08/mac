@@ -12,6 +12,9 @@ struct FleetPane: View {
                     Text("\(Catalog.aircraftType(plane.typeId).name) · \(plane.layout.title)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    Text(utilizationText(state, plane))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     if plane.groundedWeeks > 0 {
                         Text("停场中，还剩 \(plane.groundedWeeks) 周")
                             .font(.caption)
@@ -43,7 +46,9 @@ struct FleetPane: View {
             Text(plane.name).font(.title3.weight(.semibold))
             Text("\(type.name) · 航程约 \(Int(type.rangeKm)) 公里 · \(plane.owned ? "自有" : "租赁")")
                 .foregroundStyle(.secondary)
-            Text("当前布局：\(plane.layout.title)，经济舱 \(plane.layout.economySeats) 座，商务舱 \(plane.layout.businessSeats) 座")
+            Text("当前布局：\(plane.layout.title)，经济舱 \(plane.layout.economySeats(on: type)) 座，商务舱 \(plane.layout.businessSeats(on: type)) 座")
+            Text(utilizationText(state, plane))
+                .foregroundStyle(.secondary)
             Text("改装会立刻扣费，并停场 1 周。停场期间这架飞机不能执飞。")
                 .foregroundStyle(.secondary)
             ForEach(CabinLayout.allCases) { layout in
@@ -53,7 +58,7 @@ struct FleetPane: View {
                         Text(layout.summary).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text(Money.yuan(layout.refitCost))
+                    Text(Money.yuan(layout.refitCost(on: type)))
                     Button(plane.layout == layout ? "当前布局" : "改装") {
                         store.refit(aircraftId: plane.id, layout: layout)
                     }
@@ -75,7 +80,7 @@ struct FleetPane: View {
                 HStack {
                     VStack(alignment: .leading) {
                         Text(type.name)
-                        Text("约 \(type.seatsHint) 座 · 航程 \(Int(type.rangeKm)) 公里 · 周租 \(Money.yuan(type.weeklyLease))")
+                        Text("约 \(type.seatsHint) 座 · 航程 \(Int(type.rangeKm)) 公里 · 每周 \(Int(type.weeklyHours)) 飞时 · 周租 \(Money.yuan(type.weeklyLease))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -99,5 +104,11 @@ struct FleetPane: View {
             }
             .pickerStyle(.radioGroup)
         }
+    }
+
+    private func utilizationText(_ state: GameState, _ plane: Aircraft) -> String {
+        let type = Catalog.aircraftType(plane.typeId)
+        let used = Simulation.hoursUsed(state: state, aircraftId: plane.id)
+        return "本周飞时 \(Int(used.rounded())) / \(Int(type.weeklyHours)) 小时"
     }
 }

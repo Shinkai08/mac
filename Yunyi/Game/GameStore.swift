@@ -58,6 +58,38 @@ final class GameStore: ObservableObject {
         }
     }
 
+    func updateRoute(routeId: UUID, aircraftId: UUID, weeklyFlights: Int, economyFare: Int, businessFare: Int) {
+        guard var current = state else { return }
+        do {
+            try Simulation.updateRoute(
+                state: &current,
+                routeId: routeId,
+                aircraftId: aircraftId,
+                weeklyFlights: weeklyFlights,
+                economyFare: economyFare,
+                businessFare: businessFare
+            )
+            state = current
+            save()
+        } catch {
+            alertText = error.localizedDescription
+        }
+    }
+
+    func closeRoute(routeId: UUID) {
+        guard var current = state else { return }
+        do {
+            try Simulation.closeRoute(state: &current, routeId: routeId)
+            state = current
+            if selectedRouteId == routeId {
+                selectedRouteId = current.routes.first?.id
+            }
+            save()
+        } catch {
+            alertText = error.localizedDescription
+        }
+    }
+
     func refit(aircraftId: UUID, layout: CabinLayout) {
         guard var current = state else { return }
         do {
@@ -100,8 +132,12 @@ final class GameStore: ObservableObject {
     }
 
     func advanceWeek() {
+        advance(weeks: 1)
+    }
+
+    func advance(weeks: Int) {
         guard var current = state, !current.bankrupt else { return }
-        Simulation.advanceWeek(state: &current)
+        Simulation.advanceWeeks(state: &current, count: weeks)
         state = current
         save()
     }
