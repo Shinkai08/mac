@@ -56,4 +56,101 @@ final class SimulationTests: XCTestCase {
         XCTAssertLessThan(CabinLayout.highDensity.comfortScore, CabinLayout.standard.comfortScore)
         XCTAssertGreaterThan(CabinLayout.highDensity.economySeats, CabinLayout.comfort.economySeats)
     }
+
+    func testLargerAircraftKeepsCabinRatios() {
+        let narrow = Catalog.aircraftType("yn160")
+        XCTAssertEqual(CabinLayout.standard.economySeats(on: narrow), 160)
+        XCTAssertGreaterThan(CabinLayout.highDensity.economySeats(on: narrow), 160)
+        XCTAssertLessThan(CabinLayout.comfort.economySeats(on: narrow), 160)
+        XCTAssertGreaterThan(CabinLayout.comfort.refitCost(on: narrow), CabinLayout.comfort.refitCost)
+    }
+
+    func testCuttingFareWinsBackPassengers() throws {
+        let market = Catalog.marketFare(
+            distanceKm: Catalog.distanceKm(from: Catalog.airport("sha"), to: Catalog.airport("tao")),
+            business: false
+        )
+        let expensive = settledQingdao(fare: Int(Double(market) * 1.55))
+        let fair = settledQingdao(fare: market)
+        XCTAssertGreaterThan(fair.passengers, expensive.passengers)
+        XCTAssertGreaterThan(fair.playerShare, expensive.playerShare)
+        XCTAssertFalse(expensive.rivalText.isEmpty)
+    }
+
+    func testFareCanBeChangedAfterOpening() throws {
+        var state = Simulation.newGame(airlineName: "云翼航空", hubId: "sha")
+        let plane = state.aircraft[0].id
+        try Simulation.openRoute(
+            state: &state,
+            destinationId: "tao",
+            aircraftId: plane,
+            weeklyFlights: 10,
+            economyFare: 900,
+            businessFare: 1_800
+        )
+        let routeId = state.routes[0].id
+        try Simulation.updateRoute(
+            state: &state,
+            routeId: routeId,
+            aircraftId: plane,
+            weeklyFlights: 8,
+            economyFare: 640,
+            businessFare: 1_400
+        )
+        XCTAssertEqual(state.routes[0].economyFare, 640)
+        XCTAssertEqual(state.routes[0].weeklyFlights, 8)
+        XCTAssertFalse(state.rivals.isEmpty)
+    }
+
+    func testOnePlaneCannotCoverUnlimitedRoutes() throws {
+        var state = Simulation.newGame(airlineName: "云翼航空", hubId: "sha")
+        let plane = state.aircraft[0].id
+        let destinations = ["hgh", "nkg", "tao", "wuh", "xmn", "foc", "ngb", "wnz", "hfe", "tna"]
+        var opened = 0
+        var blocked = false
+        for destination in destinations {
+            do {
+                try Simulation.openRoute(
+                    state: &state,
+                    destinationId: destination,
+                    aircraftId: plane,
+                    weeklyFlights: 21,
+                    economyFare: 500,
+                    businessFare: 1_000
+                )
+                opened += 1
+            } catch {
+                blocked = true
+                XCTAssertTrue(error.localizedDescription.contains("飞时不够"))
+                break
+            }
+        }
+        XCTAssertGreaterThan(opened, 0)
+        XCTAssertTrue(blocked)
+    }
+
+    func testSaveWithoutRivalsStillLoads() throws {
+        let state = Simulation.newGame(airlineName: "云翼航空", hubId: "sha")
+        let data = try JSONEncoder().encode(state)
+        var object = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        object.removeValue(forKey: "rivals")
+        let stripped = try JSONSerialization.data(withJSONObject: object)
+        let loaded = try JSONDecoder().decode(GameState.self, from: stripped)
+        XCTAssertEqual(loaded.cash, 500_000)
+        XCTAssertTrue(loaded.rivals.isEmpty)
+    }
+
+    private func settledQingdao(fare: Int) -> RouteWeekResult {
+        var state = Simulation.newGame(airlineName: "云翼航空", hubId: "sha")
+        try! Simulation.openRoute(
+            state: &state,
+            destinationId: "tao",
+            aircraftId: state.aircraft[0].id,
+            weeklyFlights: 12,
+            economyFare: fare,
+            businessFare: fare * 2
+        )
+        Simulation.advanceWeek(state: &state)
+        return state.lastReport!.routes[0]
+    }
 }

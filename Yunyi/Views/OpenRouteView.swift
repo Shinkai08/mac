@@ -9,6 +9,7 @@ struct OpenRouteView: View {
     @State private var weeklyFlights = 12.0
     @State private var economyFare = 420.0
     @State private var businessFare = 900.0
+    @State private var didOpen = false
 
     var body: some View {
         let state = store.state!
@@ -36,7 +37,7 @@ struct OpenRouteView: View {
                 Text("经济舱票价 \(Money.yuan(Int(economyFare)))")
                 Slider(value: $economyFare, in: 120...1_600, step: 10)
             }
-            if selectedAircraft(state)?.layout.businessSeats ?? 0 > 0 {
+            if let plane = selectedAircraft(state), plane.layout.businessSeats(on: Catalog.aircraftType(plane.typeId)) > 0 {
                 HStack {
                     Text("商务舱票价 \(Money.yuan(Int(businessFare)))")
                     Slider(value: $businessFare, in: 300...3_200, step: 20)
@@ -56,8 +57,8 @@ struct OpenRouteView: View {
                     }
                     .padding(6)
                 }
-            } else if !destinationId.isEmpty, let aircraftId = aircraftId ?? state.aircraft.first?.id,
-                      let reason = Simulation.canOpenRoute(state: state, destinationId: destinationId, aircraftId: aircraftId) {
+            } else if !didOpen, !destinationId.isEmpty, let aircraftId = aircraftId ?? state.aircraft.first?.id,
+                      let reason = Simulation.scheduleProblem(state: state, destinationId: destinationId, aircraftId: aircraftId, weeklyFlights: Int(weeklyFlights)) {
                 Text(reason).foregroundStyle(.red)
             }
 
@@ -74,7 +75,10 @@ struct OpenRouteView: View {
                         economyFare: Int(economyFare),
                         businessFare: Int(businessFare)
                     )
-                    if store.alertText == nil { dismiss() }
+                    if store.alertText == nil {
+                        didOpen = true
+                        dismiss()
+                    }
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(destinationId.isEmpty || preview(state) == nil)
@@ -85,7 +89,7 @@ struct OpenRouteView: View {
             aircraftId = state.aircraft.first?.id
             if let first = availableDestinations(state).first(where: { airport in
                 guard let aircraftId = state.aircraft.first?.id else { return false }
-                return Simulation.canOpenRoute(state: state, destinationId: airport.id, aircraftId: aircraftId) == nil
+                return Simulation.scheduleProblem(state: state, destinationId: airport.id, aircraftId: aircraftId, weeklyFlights: 12) == nil
             }) {
                 destinationId = first.id
                 applyMarketFare(state, destinationId: first.id)
@@ -112,7 +116,12 @@ struct OpenRouteView: View {
 
     private func preview(_ state: GameState) -> RouteWeekResult? {
         guard let aircraftId = aircraftId ?? state.aircraft.first?.id, !destinationId.isEmpty else { return nil }
-        guard Simulation.canOpenRoute(state: state, destinationId: destinationId, aircraftId: aircraftId) == nil else { return nil }
+        guard Simulation.scheduleProblem(
+            state: state,
+            destinationId: destinationId,
+            aircraftId: aircraftId,
+            weeklyFlights: Int(weeklyFlights)
+        ) == nil else { return nil }
         return Simulation.preview(
             state: state,
             destinationId: destinationId,

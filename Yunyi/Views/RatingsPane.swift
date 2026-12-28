@@ -74,8 +74,18 @@ struct ReportPane: View {
                     ForEach(report.routes.sorted(by: { $0.profit < $1.profit })) { row in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(row.destinationName).font(.headline)
-                            Text("旅客 \(row.passengers) 人 · 客座率 \(String(format: "%.0f%%", row.loadFactor * 100)) · 利润 \(Money.yuan(row.profit)) · 评分 \(String(format: "%.1f", row.rating.overall))")
-                                .foregroundStyle(.secondary)
+                            if row.flown {
+                                Text("旅客 \(row.passengers) 人 · 客座率 \(String(format: "%.0f%%", row.loadFactor * 100)) · 份额 \(String(format: "%.0f%%", row.playerShare * 100)) · 利润 \(Money.yuan(row.profit)) · 评分 \(String(format: "%.1f", row.rating.overall))")
+                                    .foregroundStyle(.secondary)
+                                if !row.rivalText.isEmpty {
+                                    Text(row.rivalText)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            } else {
+                                Text(row.rivalText)
+                                    .foregroundStyle(.orange)
+                            }
                         }
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)

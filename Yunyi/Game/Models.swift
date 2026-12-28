@@ -30,21 +30,54 @@ enum CabinLayout: String, Codable, CaseIterable, Identifiable {
     }
 
     var economySeats: Int {
-        switch self {
-        case .highDensity: return 78
-        case .standard: return 70
-        case .comfort: return 60
-        case .twoCabin: return 52
-        case .mixedCargo: return 44
-        }
+        economySeats(onStandardSeats: 70)
     }
 
     var businessSeats: Int {
-        self == .twoCabin ? 8 : 0
+        businessSeats(onStandardSeats: 70)
     }
 
     var cargoTons: Double {
-        self == .mixedCargo ? 2.4 : 0.6
+        cargoTons(onStandardSeats: 70)
+    }
+
+    func economySeats(on type: AircraftType) -> Int {
+        economySeats(onStandardSeats: type.seatsHint)
+    }
+
+    func businessSeats(on type: AircraftType) -> Int {
+        businessSeats(onStandardSeats: type.seatsHint)
+    }
+
+    func cargoTons(on type: AircraftType) -> Double {
+        cargoTons(onStandardSeats: type.seatsHint)
+    }
+
+    func refitCost(on type: AircraftType) -> Int {
+        let scaled = Double(refitCost) * Double(type.seatsHint) / 70
+        return Int((scaled / 1_000).rounded()) * 1_000
+    }
+
+    private func economySeats(onStandardSeats seats: Int) -> Int {
+        let ratio: Double
+        switch self {
+        case .highDensity: ratio = 78.0 / 70.0
+        case .standard: ratio = 1
+        case .comfort: ratio = 60.0 / 70.0
+        case .twoCabin: ratio = 52.0 / 70.0
+        case .mixedCargo: ratio = 44.0 / 70.0
+        }
+        return max(1, Int((Double(seats) * ratio).rounded()))
+    }
+
+    private func businessSeats(onStandardSeats seats: Int) -> Int {
+        guard self == .twoCabin else { return 0 }
+        return max(1, Int((Double(seats) * 8.0 / 70.0).rounded()))
+    }
+
+    private func cargoTons(onStandardSeats seats: Int) -> Double {
+        let base = self == .mixedCargo ? 2.4 : 0.6
+        return base * Double(seats) / 70.0
     }
 
     var comfortScore: Double {
@@ -121,6 +154,7 @@ struct AircraftType: Identifiable, Hashable, Codable {
     var speedKmh: Double
     var leasePrice: Int
     var weeklyLease: Int
+    var weeklyHours: Double
 }
 
 struct Aircraft: Identifiable, Codable, Hashable {
@@ -164,6 +198,65 @@ struct RouteWeekResult: Identifiable, Codable, Hashable {
     var cost: Int
     var profit: Int
     var rating: PassengerRating
+    var playerShare: Double
+    var rivalText: String
+    var flown: Bool
+
+    init(
+        id: UUID,
+        routeId: UUID,
+        destinationName: String,
+        passengers: Int,
+        cargoTons: Double,
+        loadFactor: Double,
+        revenue: Int,
+        cost: Int,
+        profit: Int,
+        rating: PassengerRating,
+        playerShare: Double = 1,
+        rivalText: String = "",
+        flown: Bool = true
+    ) {
+        self.id = id
+        self.routeId = routeId
+        self.destinationName = destinationName
+        self.passengers = passengers
+        self.cargoTons = cargoTons
+        self.loadFactor = loadFactor
+        self.revenue = revenue
+        self.cost = cost
+        self.profit = profit
+        self.rating = rating
+        self.playerShare = playerShare
+        self.rivalText = rivalText
+        self.flown = flown
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        routeId = try container.decode(UUID.self, forKey: .routeId)
+        destinationName = try container.decode(String.self, forKey: .destinationName)
+        passengers = try container.decode(Int.self, forKey: .passengers)
+        cargoTons = try container.decode(Double.self, forKey: .cargoTons)
+        loadFactor = try container.decode(Double.self, forKey: .loadFactor)
+        revenue = try container.decode(Int.self, forKey: .revenue)
+        cost = try container.decode(Int.self, forKey: .cost)
+        profit = try container.decode(Int.self, forKey: .profit)
+        rating = try container.decode(PassengerRating.self, forKey: .rating)
+        playerShare = try container.decodeIfPresent(Double.self, forKey: .playerShare) ?? 1
+        rivalText = try container.decodeIfPresent(String.self, forKey: .rivalText) ?? ""
+        flown = try container.decodeIfPresent(Bool.self, forKey: .flown) ?? true
+    }
+}
+
+struct RivalFlight: Identifiable, Codable, Hashable {
+    var id: String { airline + "-" + destinationId }
+    var airline: String
+    var destinationId: String
+    var economyFare: Int
+    var weeklyFlights: Int
+    var rating: Double
 }
 
 struct WeekReport: Codable, Hashable {
@@ -193,6 +286,63 @@ struct GameState: Codable {
     var bankrupt: Bool
     var fuelPrice: Double
     var seed: UInt64
+    var rivals: [RivalFlight]
+
+    init(
+        airlineName: String,
+        hubId: String,
+        week: Int,
+        cash: Int,
+        reputation: Double,
+        service: ServiceLevel,
+        aircraft: [Aircraft],
+        routes: [Route],
+        lastReport: WeekReport?,
+        ratingHistory: [PassengerRating],
+        loanUsed: Bool,
+        insolventWeeks: Int,
+        bankrupt: Bool,
+        fuelPrice: Double,
+        seed: UInt64,
+        rivals: [RivalFlight] = []
+    ) {
+        self.airlineName = airlineName
+        self.hubId = hubId
+        self.week = week
+        self.cash = cash
+        self.reputation = reputation
+        self.service = service
+        self.aircraft = aircraft
+        self.routes = routes
+        self.lastReport = lastReport
+        self.ratingHistory = ratingHistory
+        self.loanUsed = loanUsed
+        self.insolventWeeks = insolventWeeks
+        self.bankrupt = bankrupt
+        self.fuelPrice = fuelPrice
+        self.seed = seed
+        self.rivals = rivals
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        airlineName = try container.decode(String.self, forKey: .airlineName)
+        hubId = try container.decode(String.self, forKey: .hubId)
+        week = try container.decode(Int.self, forKey: .week)
+        cash = try container.decode(Int.self, forKey: .cash)
+        reputation = try container.decode(Double.self, forKey: .reputation)
+        service = try container.decode(ServiceLevel.self, forKey: .service)
+        aircraft = try container.decode([Aircraft].self, forKey: .aircraft)
+        routes = try container.decode([Route].self, forKey: .routes)
+        lastReport = try container.decodeIfPresent(WeekReport.self, forKey: .lastReport)
+        ratingHistory = try container.decode([PassengerRating].self, forKey: .ratingHistory)
+        loanUsed = try container.decode(Bool.self, forKey: .loanUsed)
+        insolventWeeks = try container.decode(Int.self, forKey: .insolventWeeks)
+        bankrupt = try container.decode(Bool.self, forKey: .bankrupt)
+        fuelPrice = try container.decode(Double.self, forKey: .fuelPrice)
+        seed = try container.decode(UInt64.self, forKey: .seed)
+        rivals = try container.decodeIfPresent([RivalFlight].self, forKey: .rivals) ?? []
+    }
 }
 
 enum GameError: LocalizedError {

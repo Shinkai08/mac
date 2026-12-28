@@ -84,6 +84,10 @@ struct MainView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(state.bankrupt)
                     .accessibilityLabel("推进一周")
+                    .keyboardShortcut(.return, modifiers: [.command])
+                Button("推进 4 周") { store.advance(weeks: 4) }
+                    .disabled(state.bankrupt)
+                    .accessibilityLabel("推进 4 周")
                 Menu("公司") {
                     Button("紧急贷款 20 万") { store.takeLoan() }
                         .disabled(state.loanUsed)

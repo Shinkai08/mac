@@ -13,7 +13,8 @@ enum Catalog {
             fuelPerKm: 2.15,
             speedKmh: 510,
             leasePrice: 0,
-            weeklyLease: 0
+            weeklyLease: 0,
+            weeklyHours: 64
         ),
         AircraftType(
             id: "yj90",
@@ -23,7 +24,8 @@ enum Catalog {
             fuelPerKm: 3.05,
             speedKmh: 780,
             leasePrice: 0,
-            weeklyLease: 28_000
+            weeklyLease: 28_000,
+            weeklyHours: 72
         ),
         AircraftType(
             id: "yn160",
@@ -33,7 +35,8 @@ enum Catalog {
             fuelPerKm: 4.40,
             speedKmh: 830,
             leasePrice: 0,
-            weeklyLease: 62_000
+            weeklyLease: 62_000,
+            weeklyHours: 76
         ),
     ]
 
